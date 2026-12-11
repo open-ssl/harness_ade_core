@@ -1,0 +1,99 @@
+{
+  "accounts": [
+    {
+      "id": "claude-main",
+      "provider": "anthropic",
+      "kind": "claude-cli",
+      "cacheTtlMs": 3600000,
+      "claudeCli": {
+        "configDir": "",
+        "guardHook": "harness-guard"
+      }
+    },
+    {
+      "id": "opencode-sub",
+      "provider": "opencode",
+      "kind": "opencode-cli",
+      "cacheTtlMs": 300000,
+      "opencode": {
+        "agent": "build",
+        "configFile": "",
+        "flags": {
+          "model": "--model",
+          "session": "--session",
+          "agent": "--agent",
+          "format": "--format"
+        }
+      }
+    },
+    {
+      "id": "opencode",
+      "provider": "opencode",
+      "kind": "openai-compatible",
+      "cacheTtlMs": 300000,
+      "openai": {
+        "baseUrl": "https://opencode.ai/zen/v1",
+        "keyEnv": "OPENCODE_API_KEY"
+      }
+    }
+  ],
+  "profiles": {
+    "default": {
+      "router": "coding",
+      "team": "supervisor",
+      "canEdit": true,
+      "tiers": {
+        "heavy": {
+          "account": "claude-main",
+          "id": "opus"
+        },
+        "mid": {
+          "account": "claude-main",
+          "id": "sonnet"
+        },
+        "light": {
+          "account": "opencode",
+          "id": "LIGHT_MODEL_ID"
+        }
+      }
+    },
+    "group-chat": {
+      "router": "chat",
+      "team": "general",
+      "canEdit": true,
+      "tiers": {
+        "heavy": {
+          "account": "claude-main",
+          "id": "opus"
+        },
+        "light": {
+          "account": "opencode",
+          "id": "LIGHT_MODEL_ID"
+        }
+      }
+    },
+    "opencode-only": {
+      "router": "coding",
+      "team": "general",
+      "canEdit": true,
+      "tiers": {
+        "heavy": {
+          "account": "opencode-sub",
+          "id": "PROVIDER/HEAVY_MODEL_ID"
+        },
+        "light": {
+          "account": "opencode-sub",
+          "id": "PROVIDER/LIGHT_MODEL_ID"
+        }
+      }
+    }
+  },
+  "light": [
+    {
+      "account": "opencode",
+      "id": "LIGHT_MODEL_ID"
+    }
+  ],
+  "newChatAtK": 150,
+  "planChatAtK": 800
+}
