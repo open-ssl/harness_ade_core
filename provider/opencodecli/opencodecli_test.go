@@ -18,6 +18,9 @@ func TestArgs(t *testing.T) {
 	if !slices.Contains(a, "S") || a[len(a)-1] != "next" {
 		t.Fatal("a resumed session gets the message only:", a)
 	}
+	if a := New(Config{AutoApprove: true}).Args(provider.Request{Model: "m", Prompt: "x"}, ""); !slices.Contains(a, "--auto") {
+		t.Fatal("autoApprove must pass --auto", a)
+	}
 	custom := New(Config{Flags: &Flags{Model: "-m"}})
 	if a := custom.Args(provider.Request{Model: "m", Prompt: "x"}, ""); a[1] != "-m" || slices.Contains(a, "--format") {
 		t.Fatal(a)

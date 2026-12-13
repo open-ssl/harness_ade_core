@@ -17,6 +17,7 @@
       "cacheTtlMs": 300000,
       "opencode": {
         "agent": "build",
+        "autoApprove": true,
         "configFile": "",
         "flags": {
           "model": "--model",

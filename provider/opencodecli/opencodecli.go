@@ -2,8 +2,8 @@
 // opencode's own agent loop and tools. Sessions live in opencode (resumed by id).
 //
 // The CLI flags are configurable (Flags) because opencode's run options change between releases;
-// the defaults are `run --model <provider/model> --session <id> --agent <agent> --format json`.
-// Check them against `opencode run --help` of the installed version before the first deploy.
+// the defaults match opencode v2.5: `run --model <provider/model> --session <id> --agent <agent>
+// --format json [--auto]`.
 package opencodecli
 
 import (
@@ -34,6 +34,9 @@ type Config struct {
 	// ConfigFile: an opencode.json for these runs (permissions, providers); passed as OPENCODE_CONFIG.
 	ConfigFile string `json:"configFile"`
 	Flags      *Flags `json:"flags,omitempty"`
+	// AutoApprove: pass --auto (approve permissions that are not explicitly denied). Without it a
+	// headless run waits for an approval nobody can give.
+	AutoApprove bool `json:"autoApprove"`
 	// Env: extra environment (e.g. provider keys) for the process.
 	Env map[string]string `json:"env,omitempty"`
 }
@@ -75,6 +78,9 @@ func (c *CLI) Args(r provider.Request, agent string) []string {
 	}
 	if f.Format != "" {
 		a = append(a, f.Format, "json")
+	}
+	if c.cfg.AutoApprove {
+		a = append(a, "--auto")
 	}
 	a = append(a, r.Extra...)
 	prompt := r.Prompt
