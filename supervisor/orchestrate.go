@@ -31,7 +31,8 @@ type Task struct {
 	Scope      []string `json:"scope,omitempty"`      // files/dirs it may touch; tasks with overlapping scopes never run in parallel
 	Acceptance string   `json:"acceptance,omitempty"` // what the main model will check
 	DependsOn  []string `json:"dependsOn,omitempty"`
-	ReadOnly   bool     `json:"readOnly,omitempty"` // lookup/analysis: must not change files
+	ReadOnly   bool     `json:"readOnly,omitempty"`   // lookup/analysis: must not change files
+	TimeoutSec int      `json:"timeoutSec,omitempty"` // hard time budget for the executor (0 = the host's default)
 }
 
 // Plan is what the main model returns instead of doing the work.
@@ -152,7 +153,7 @@ func Instructions(t Tiers) string {
 	if t.Skills {
 		b.WriteString("Claude skills: executors cannot use them. When a skill applies, invoke it yourself with the Skill tool and work through it; hand only its small mechanical sub-steps (lookups, running commands, bulk edits by a clear recipe) to a light/mid task in a plan. ")
 	}
-	b.WriteString("After the tasks the harness returns one report (results, diff stat, failures). Check it against your acceptance criteria; reply with a new plan JSON to fix or continue, or with a plain-text final answer for the user when the work is done. Never output a plan JSON in a final answer.")
+	b.WriteString("The harness may already have run read-only scouts before your turn and put their findings in the prompt: work from them and do not re-explore. After the tasks the harness returns one report (results, diff stat, failures). Check it against your acceptance criteria; reply with a new plan JSON to fix or continue, or with a plain-text final answer for the user when the work is done. Never output a plan JSON in a final answer.")
 	return b.String()
 }
 
