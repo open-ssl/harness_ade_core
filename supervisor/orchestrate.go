@@ -24,16 +24,17 @@ const MaxRounds = 4
 
 // Task is one unit of work for a light or mid executor.
 type Task struct {
-	ID         string   `json:"id"`
-	Tier       string   `json:"tier"` // binding.Light | binding.Mid
-	Title      string   `json:"title,omitempty"`
-	Prompt     string   `json:"prompt"`
-	Scope      []string `json:"scope,omitempty"`      // files/dirs it may touch; tasks with overlapping scopes never run in parallel
-	Acceptance string   `json:"acceptance,omitempty"` // what the main model will check
-	DependsOn  []string `json:"dependsOn,omitempty"`
-	ReadOnly   bool     `json:"readOnly,omitempty"`   // lookup/analysis: must not change files
-	TimeoutSec int      `json:"timeoutSec,omitempty"` // hard time budget for the executor (0 = the host's default)
-	Scout      bool     `json:"scout,omitempty"`      // a harness reconnaissance task: its prompt is complete, the host adds no rules to it
+	ID           string   `json:"id"`
+	Tier         string   `json:"tier"` // binding.Light | binding.Mid
+	Title        string   `json:"title,omitempty"`
+	Prompt       string   `json:"prompt"`
+	Scope        []string `json:"scope,omitempty"`      // files/dirs it may touch; tasks with overlapping scopes never run in parallel
+	Acceptance   string   `json:"acceptance,omitempty"` // what the main model will check
+	DependsOn    []string `json:"dependsOn,omitempty"`
+	ReadOnly     bool     `json:"readOnly,omitempty"`     // lookup/analysis: must not change files
+	TimeoutSec   int      `json:"timeoutSec,omitempty"`   // hard time budget for the executor (0 = the host's default)
+	MaxToolCalls int      `json:"maxToolCalls,omitempty"` // hard cap on the executor's tool calls (0 = none): the host counts them and forces a final report
+	Scout        bool     `json:"scout,omitempty"`        // a harness reconnaissance task: its prompt is complete, the host adds no rules to it
 }
 
 // Plan is what the main model returns instead of doing the work.
@@ -163,6 +164,9 @@ type Outcome struct {
 	Text    string
 	CostUSD float64
 	Model   string
+	// Partial: the executor hit its time budget (or call cap with no final report); Text holds what it had
+	// found so far, not a finished report.
+	Partial bool
 }
 
 // Executor runs one task on the model of its tier (the host owns providers and keys).

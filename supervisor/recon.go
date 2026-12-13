@@ -16,9 +16,10 @@ import (
 const (
 	// ReconMinFiles: below this a project is small enough for one agent to read: no fan-out.
 	ReconMinFiles = 30
-	// ReconCalls: tool calls a scout may use; ReconTimeoutSec: its hard time budget.
+	// ReconCalls: tool calls a scout may use before the host forces its final report;
+	// ReconTimeoutSec: its hard time budget, so one slow scout cannot hold the whole phase.
 	ReconCalls      = 8
-	ReconTimeoutSec = 90
+	ReconTimeoutSec = 25
 )
 
 // Area is one slice of the project, read by one scout.
@@ -122,36 +123,70 @@ func SplitAreas(files []string, n int) []Area {
 	return out
 }
 
+// ReconOptions: limits and helpers of a scouting round.
+type ReconOptions struct {
+	MaxToolCalls int // per scout (0 = ReconCalls)
+	TimeoutSec   int // per scout (0 = ReconTimeoutSec)
+	// Prescan returns the host's own grep of the area for the request (matches with context lines, capped).
+	// The scout starts from it instead of spending its first round trips on searching. May be nil.
+	Prescan func(Area) string
+}
+
 // ReconPlan: one read-only scout task per area, all independent (they run at the same time).
 // tier is the executor tier ("mid" falls back to light when the host has no mid model).
 func ReconPlan(question string, areas []Area, tier string) Plan {
+	return ReconPlanWith(question, areas, tier, ReconOptions{})
+}
+
+// ReconPlanWith: ReconPlan with explicit limits and a prescan.
+func ReconPlanWith(question string, areas []Area, tier string, o ReconOptions) Plan {
+	if o.MaxToolCalls <= 0 {
+		o.MaxToolCalls = ReconCalls
+	}
+	if o.TimeoutSec <= 0 {
+		o.TimeoutSec = ReconTimeoutSec
+	}
 	p := Plan{Summary: fmt.Sprintf("Parallel scouts: %d slices of the project", len(areas))}
 	for i, a := range areas {
+		scan := ""
+		if o.Prescan != nil {
+			scan = o.Prescan(a)
+		}
 		p.Tasks = append(p.Tasks, Task{
-			ID:         fmt.Sprintf("s%d", i+1),
-			Tier:       tier,
-			Title:      "Scout: " + a.Name,
-			Prompt:     scoutPrompt(question, a, len(areas)),
-			Scope:      a.Paths,
-			Acceptance: "findings as path:line — fact, or 'Nothing relevant'",
-			ReadOnly:   true,
-			TimeoutSec: ReconTimeoutSec,
-			Scout:      true,
+			ID:           fmt.Sprintf("s%d", i+1),
+			Tier:         tier,
+			Title:        "Scout: " + a.Name,
+			Prompt:       scoutPrompt(question, a, len(areas), o.MaxToolCalls, scan),
+			Scope:        a.Paths,
+			Acceptance:   "findings as path:line — fact, or 'Nothing relevant'",
+			ReadOnly:     true,
+			TimeoutSec:   o.TimeoutSec,
+			MaxToolCalls: o.MaxToolCalls,
+			Scout:        true,
 		})
 	}
 	return normalize(p)
 }
 
-func scoutPrompt(question string, a Area, n int) string {
+func scoutPrompt(question string, a Area, n, maxCalls int, prescan string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are one of %d scouts reading a project in parallel. Read only; change nothing.\n\n", n)
 	fmt.Fprintf(&b, "The user's request (to the lead, who will answer it from the scouts' findings):\n<<<\n%s\n>>>\n\n", strings.TrimSpace(question))
 	fmt.Fprintf(&b, "Your slice: %s (%d files). Stay inside it; other scouts cover the rest.\n\n", strings.Join(a.Paths, ", "), a.Files)
+	if prescan = strings.TrimSpace(prescan); prescan != "" {
+		b.WriteString("The harness already grepped your slice for the request's identifiers and phrases (matches with 2 lines of context, capped). Start from this; do not repeat these searches:\n<<<\n")
+		b.WriteString(prescan)
+		b.WriteString("\n>>>\n\n")
+	}
 	b.WriteString("How to work:\n")
-	b.WriteString("1. Pick the identifiers, strings, error texts and concepts from the request. Grep your slice for them first, then read only the matching line ranges (about 120 lines per range at most); never read a large file whole.\n")
+	if prescan != "" {
+		b.WriteString("1. Decide from the matches above what matters. Search again only for a term they do not cover, and read only the line ranges (about 120 lines at most) where a match needs its surroundings; never read a large file whole.\n")
+	} else {
+		b.WriteString("1. Pick the identifiers, strings, error texts and concepts from the request. Grep your slice for them first, with a few lines of context (grep -C), then read only the matching line ranges (about 120 lines per range at most); never read a large file whole.\n")
+	}
 	b.WriteString("2. Batch: put every independent Grep/Read call of a step into ONE response (they run in parallel) instead of one call per message.\n")
-	fmt.Fprintf(&b, "3. Budget: %d to %d tool calls in all. Stop as soon as you can answer; the budget is a limit, not a target.\n", ReconCalls-2, ReconCalls)
-	b.WriteString("4. Your final message is the only thing the lead sees, so write no commentary before it. Format: at most 15 lines of `path:line — fact` (quote the key line when it carries the meaning), then one line `Missing: …` for what you looked for and did not find. If nothing in your slice is relevant, answer exactly `Nothing relevant in this slice.` right after the first grep. No summaries of unrelated code, no advice, no code changes.")
+	fmt.Fprintf(&b, "3. Budget: %d to %d tool calls in all; the host stops you at %d and asks for the report. Stop as soon as you can answer; the budget is a limit, not a target.\n", max(maxCalls-2, 1), maxCalls, maxCalls)
+	b.WriteString("4. Your final message is the only thing the lead sees, so write no commentary before it. Format: at most 15 lines of `path:line — fact` (quote the key line when it carries the meaning), then one line `Missing: …` for what you looked for and did not find. If nothing in your slice is relevant, answer exactly `Nothing relevant in this slice.` right away. No summaries of unrelated code, no advice, no code changes.")
 	return b.String()
 }
 
@@ -172,6 +207,9 @@ func ReconReport(p Plan, res []Result, request string, canEdit, readsOff bool, m
 		if r.Err != "" {
 			failed++
 			fmt.Fprintf(&b, " (incomplete: %s)", clip(r.Err, 120))
+		} else if r.Outcome.Partial {
+			failed++
+			b.WriteString(" (partial: the scout was stopped at its time budget)")
 		}
 		b.WriteString("\n")
 		if t := strings.TrimSpace(r.Outcome.Text); t != "" {
@@ -200,7 +238,7 @@ func ReconReport(p Plan, res []Result, request string, canEdit, readsOff bool, m
 // ReconAllOK: every scout finished and reported something (the lead may then work from the findings alone).
 func ReconAllOK(res []Result) bool {
 	for _, r := range res {
-		if r.Err != "" || strings.TrimSpace(r.Outcome.Text) == "" {
+		if r.Err != "" || r.Outcome.Partial || strings.TrimSpace(r.Outcome.Text) == "" {
 			return false
 		}
 	}
