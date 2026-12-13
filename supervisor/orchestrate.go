@@ -33,6 +33,7 @@ type Task struct {
 	DependsOn  []string `json:"dependsOn,omitempty"`
 	ReadOnly   bool     `json:"readOnly,omitempty"`   // lookup/analysis: must not change files
 	TimeoutSec int      `json:"timeoutSec,omitempty"` // hard time budget for the executor (0 = the host's default)
+	Scout      bool     `json:"scout,omitempty"`      // a harness reconnaissance task: its prompt is complete, the host adds no rules to it
 }
 
 // Plan is what the main model returns instead of doing the work.

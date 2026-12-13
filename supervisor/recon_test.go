@@ -59,6 +59,9 @@ func TestReconPlanAndReport(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	for _, tk := range p.Tasks {
+		if !tk.Scout || !strings.Contains(tk.Prompt, "6 to 8 tool calls") || !strings.Contains(tk.Prompt, "ONE response") || strings.Contains(tk.Prompt, "rounds") {
+			t.Fatalf("a scout is marked, batches its calls and has a 6-8 call budget without a fixed round count: %+v", tk)
+		}
 		if !tk.ReadOnly || tk.TimeoutSec != ReconTimeoutSec || tk.Tier != "mid" || len(tk.Scope) == 0 || len(tk.DependsOn) != 0 {
 			t.Fatalf("a scout is read-only, bounded and independent: %+v", tk)
 		}

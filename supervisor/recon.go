@@ -136,6 +136,7 @@ func ReconPlan(question string, areas []Area, tier string) Plan {
 			Acceptance: "findings as path:line — fact, or 'Nothing relevant'",
 			ReadOnly:   true,
 			TimeoutSec: ReconTimeoutSec,
+			Scout:      true,
 		})
 	}
 	return normalize(p)
@@ -147,10 +148,10 @@ func scoutPrompt(question string, a Area, n int) string {
 	fmt.Fprintf(&b, "The user's request (to the lead, who will answer it from the scouts' findings):\n<<<\n%s\n>>>\n\n", strings.TrimSpace(question))
 	fmt.Fprintf(&b, "Your slice: %s (%d files). Stay inside it; other scouts cover the rest.\n\n", strings.Join(a.Paths, ", "), a.Files)
 	b.WriteString("How to work:\n")
-	b.WriteString("1. Pick the identifiers, strings, error texts and concepts from the request. Grep your slice for them FIRST (one response with all the greps), then read only the matching line ranges. Never read a large file whole.\n")
-	b.WriteString("2. Put every independent Grep/Read call of a step into one response (they run in parallel).\n")
-	fmt.Fprintf(&b, "3. At most about %d tool calls, then stop.\n", ReconCalls)
-	b.WriteString("4. Report: a short list of `path:line — fact` for what matters to the request (quote the key line when it carries the meaning), then one line `Missing:` for what you looked for and did not find. If nothing in your slice is relevant, answer exactly `Nothing relevant in this slice.` right after the first grep. No summaries of unrelated code, no advice, no code changes.")
+	b.WriteString("1. Pick the identifiers, strings, error texts and concepts from the request. Grep your slice for them first, then read only the matching line ranges (about 120 lines per range at most); never read a large file whole.\n")
+	b.WriteString("2. Batch: put every independent Grep/Read call of a step into ONE response (they run in parallel) instead of one call per message.\n")
+	fmt.Fprintf(&b, "3. Budget: %d to %d tool calls in all. Stop as soon as you can answer; the budget is a limit, not a target.\n", ReconCalls-2, ReconCalls)
+	b.WriteString("4. Your final message is the only thing the lead sees, so write no commentary before it. Format: at most 15 lines of `path:line — fact` (quote the key line when it carries the meaning), then one line `Missing: …` for what you looked for and did not find. If nothing in your slice is relevant, answer exactly `Nothing relevant in this slice.` right after the first grep. No summaries of unrelated code, no advice, no code changes.")
 	return b.String()
 }
 
